@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>@fnsr/snp — Semantic Normalization Proxy</title>
+<style>
+  *, *::before, *::after { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 24px 16px;
+    color: #1a1a1a;
+    background: #fafafa;
+    line-height: 1.5;
+  }
+  h1 { font-size: 1.4rem; margin: 0 0 4px; }
+  .subtitle { color: #555; margin: 0 0 24px; font-size: 0.95rem; }
+
+  /* Documentation */
+  details { margin-bottom: 24px; border: 1px solid #ddd; border-radius: 6px; background: #fff; }
+  summary {
+    padding: 12px 16px;
+    cursor: pointer;
+    font-weight: 600;
+    font-size: 0.95rem;
+    user-select: none;
+  }
+  summary:hover { background: #f5f5f5; }
+  .doc-content { padding: 0 16px 16px; }
+  .rule { margin-bottom: 16px; }
+  .rule h3 { font-size: 0.9rem; margin: 0 0 4px; color: #333; }
+  .rule p { margin: 0 0 6px; font-size: 0.85rem; color: #555; }
+  .example {
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 0.8rem;
+    background: #f5f5f5;
+    padding: 6px 10px;
+    border-radius: 4px;
+    color: #333;
+  }
+  .example .arrow { color: #888; margin: 0 6px; }
+
+  /* Controls */
+  .controls {
+    display: flex;
+    gap: 12px;
+    align-items: end;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+  .control-group { display: flex; flex-direction: column; gap: 4px; }
+  .control-group label { font-size: 0.8rem; font-weight: 600; color: #555; }
+  select {
+    padding: 6px 10px;
+    border: 1px solid #ccc;
+    border-radius: 4px;
+    font-size: 0.85rem;
+    background: #fff;
+  }
+  button#clean-btn {
+    padding: 8px 24px;
+    background: #2563eb;
+    color: #fff;
+    border: none;
+    border-radius: 4px;
+    font-size: 0.9rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+  button#clean-btn:hover { background: #1d4ed8; }
+
+  /* Textareas */
+  textarea {
+    width: 100%;
+    font-family: "SF Mono", "Cascadia Code", "Consolas", monospace;
+    font-size: 0.8rem;
+    padding: 12px;
+    border: 1px solid #ccc;
+    border-radius: 6px;
+    resize: vertical;
+    background: #fff;
+  }
+  textarea:focus { outline: 2px solid #2563eb; outline-offset: -1px; border-color: transparent; }
+  textarea[readonly] { background: #f9f9f9; color: #333; }
+  .section-label { font-size: 0.85rem; font-weight: 600; margin: 16px 0 6px; color: #333; }
+
+  /* Results */
+  .results { display: none; }
+  .results.visible { display: block; }
+
+  /* Manifest */
+  .manifest-list { list-style: none; padding: 0; margin: 0; }
+  .manifest-list li {
+    padding: 8px 12px;
+    border-bottom: 1px solid #eee;
+    font-size: 0.83rem;
+    line-height: 1.5;
+  }
+  .manifest-list li:last-child { border-bottom: none; }
+  .manifest-path { font-weight: 600; color: #2563eb; }
+  .manifest-rule {
+    display: inline-block;
+    font-size: 0.72rem;
+    padding: 1px 6px;
+    background: #e8e8e8;
+    border-radius: 3px;
+    margin-right: 6px;
+    font-weight: 600;
+    color: #555;
+  }
+  .manifest-detail { color: #444; }
+  .manifest-box {
+    border: 1px solid #ddd;
+    border-radius: 6px;
+    background: #fff;
+    max-height: 300px;
+    overflow-y: auto;
+  }
+  .empty-state { padding: 16px; color: #999; font-size: 0.85rem; text-align: center; }
+
+  /* Diagnostics */
+  .diag-list { display: flex; flex-direction: column; gap: 6px; margin: 0; padding: 0; list-style: none; }
+  .diag {
+    padding: 8px 12px;
+    border-radius: 4px;
+    font-size: 0.83rem;
+  }
+  .diag-info { background: #eff6ff; border-left: 3px solid #3b82f6; }
+  .diag-warning { background: #fffbeb; border-left: 3px solid #f59e0b; }
+  .diag-error { background: #fef2f2; border-left: 3px solid #ef4444; }
+  .diag-code { font-weight: 700; margin-right: 8px; }
+
+  /* Format badge */
+  .format-badge {
+    display: inline-block;
+    font-size: 0.75rem;
+    padding: 2px 8px;
+    background: #dbeafe;
+    color: #1e40af;
+    border-radius: 3px;
+    font-weight: 600;
+    margin-left: 8px;
+  }
+</style>
+</head>
+<body>
+
+<h1>@fnsr/snp</h1>
+<p class="subtitle">Paste your data below to clean formatting artifacts. No data leaves your browser.</p>
+
+<details>
+  <summary>What does this tool do? (click to expand)</summary>
+  <div class="doc-content">
+    <p>SNP (Semantic Normalization Proxy) automatically cleans common formatting problems in CSV and JSON data. It applies these cleaning steps in order:</p>
+
+    <div class="rule">
+      <h3>1. BOM Removal</h3>
+      <p>Removes invisible byte-order marks that some spreadsheet programs add to the beginning of files. These can cause import errors in other tools.</p>
+    </div>
+
+    <div class="rule">
+      <h3>2. Empty Column Removal (CSV only)</h3>
+      <p>Removes columns where every single data row is blank. These often appear when exporting from spreadsheets with extra columns selected.</p>
+      <div class="example">name,price,,<span class="arrow">&rarr;</span>name,price</div>
+    </div>
+
+    <div class="rule">
+      <h3>3. Whitespace Cleanup</h3>
+      <p>Strips leading/trailing spaces, collapses multiple spaces into one, and removes invisible characters (zero-width spaces, control characters) that can break data processing.</p>
+      <div class="example">" &nbsp;hello &nbsp; world &nbsp;"<span class="arrow">&rarr;</span>"hello world"</div>
+    </div>
+
+    <div class="rule">
+      <h3>4. Empty Values to Null</h3>
+      <p>Converts truly empty cells to <code>null</code> so downstream tools can distinguish "no value" from "empty string." Values like "N/A" or "-" are left as-is.</p>
+      <div class="example">""<span class="arrow">&rarr;</span>null</div>
+    </div>
+
+    <div class="rule">
+      <h3>5. Currency &amp; Formatting Removal</h3>
+      <p>Strips currency symbols ($, &euro;, &pound;, &yen;, etc.), thousands-separator commas, and trailing percent signs so values can be treated as numbers.</p>
+      <div class="example">$1,234.56<span class="arrow">&rarr;</span>1234.56</div>
+    </div>
+
+    <div class="rule">
+      <h3>6. Large Number Protection</h3>
+      <p>Flags numbers with 16 or more digits (like credit card numbers or account IDs) in the change log. These are too large for standard number types and should stay as text. The values are not modified.</p>
+      <div class="example">1234567890123456<span class="arrow">&rarr;</span>1234567890123456 (flagged)</div>
+    </div>
+
+    <div class="rule">
+      <h3>7. Date Standardization</h3>
+      <p>When a locale is selected, converts locale-specific date formats to the international standard (YYYY-MM-DD). Only applies to date-only values; date+time values are left alone.</p>
+      <div class="example">03/04/2026 (US)<span class="arrow">&rarr;</span>2026-03-04</div>
+      <div class="example">04.03.2026 (German)<span class="arrow">&rarr;</span>2026-03-04</div>
+    </div>
+  </div>
+</details>
+
+<div class="controls">
+  <div class="control-group">
+    <label for="locale-select">Date locale</label>
+    <select id="locale-select">
+      <option value="">None (skip dates)</option>
+      <option value="en-US" selected>en-US (MM/DD/YYYY)</option>
+      <option value="en-GB">en-GB (DD/MM/YYYY)</option>
+      <option value="de-DE">de-DE (DD.MM.YYYY)</option>
+      <option value="ja-JP">ja-JP (YYYY/MM/DD)</option>
+    </select>
+  </div>
+  <div class="control-group">
+    <label for="format-select">Format</label>
+    <select id="format-select">
+      <option value="">Auto-detect</option>
+      <option value="csv">CSV</option>
+      <option value="json">JSON</option>
+    </select>
+  </div>
+  <button id="clean-btn">Clean</button>
+</div>
+
+<div class="section-label">Input</div>
+<textarea id="input" rows="8">name,price,date,notes,unused
+Alice,"$1,234.56",03/04/2026," hello world ",
+Bob,"€2.500,00",04/03/2026,,
+Charlie,45%,2026/03/04,"  extra   spaces  ",
+</textarea>
+
+<div class="results" id="results">
+  <div class="section-label">Cleaned Output <span class="format-badge" id="format-badge"></span></div>
+  <textarea id="output" rows="8" readonly></textarea>
+
+  <div class="section-label">What Changed</div>
+  <div class="manifest-box" id="manifest-box">
+    <div class="empty-state">No changes were made.</div>
+  </div>
+
+  <div class="section-label">Diagnostics</div>
+  <ul class="diag-list" id="diag-list"></ul>
+</div>
+
+<script type="module">
+  import { normalize } from "../dist/adapters/module.js";
+
+  const inputEl = document.getElementById("input");
+  const outputEl = document.getElementById("output");
+  const localeEl = document.getElementById("locale-select");
+  const formatEl = document.getElementById("format-select");
+  const cleanBtn = document.getElementById("clean-btn");
+  const resultsEl = document.getElementById("results");
+  const formatBadge = document.getElementById("format-badge");
+  const manifestBox = document.getElementById("manifest-box");
+  const diagList = document.getElementById("diag-list");
+
+  function describeManifest(entry) {
+    const d = entry.detail;
+    switch (d.type) {
+      case "bom_stripped":
+        return "Removed byte-order mark (BOM) from file start";
+      case "column_removed":
+        return `Removed empty column "${d.header}" (position ${d.position + 1})`;
+      case "null_coalescence":
+        return `Converted ${d.count} empty value${d.count !== 1 ? "s" : ""} to null`;
+      case "currency_stripped":
+        return `${d.originalValue} \u2192 ${d.cleanedValue}`;
+      case "bigint_flagged":
+        return `Flagged ${d.valueLength}-digit number (too large for standard number type)`;
+      case "date_converted":
+        return `${d.originalValue} \u2192 ${d.isoValue} (${d.locale})`;
+      default:
+        return JSON.stringify(d);
+    }
+  }
+
+  cleanBtn.addEventListener("click", () => {
+    const raw = inputEl.value;
+    const config = {};
+    if (localeEl.value) config.locale = localeEl.value;
+    if (formatEl.value) config.format = formatEl.value;
+
+    let result;
+    try {
+      result = normalize(raw, config);
+    } catch (e) {
+      outputEl.value = "";
+      manifestBox.innerHTML = `<div class="empty-state" style="color:#ef4444">Unexpected error: ${e.message}</div>`;
+      diagList.innerHTML = "";
+      resultsEl.classList.add("visible");
+      return;
+    }
+
+    outputEl.value = result.cleaned;
+    formatBadge.textContent = result.format.toUpperCase();
+
+    // Manifest
+    if (result.manifest.length === 0) {
+      manifestBox.innerHTML = `<div class="empty-state">No changes were made.</div>`;
+    } else {
+      const ul = document.createElement("ul");
+      ul.className = "manifest-list";
+      for (const entry of result.manifest) {
+        const li = document.createElement("li");
+        const ruleSpan = document.createElement("span");
+        ruleSpan.className = "manifest-rule";
+        ruleSpan.textContent = entry.rule;
+        const pathSpan = document.createElement("span");
+        pathSpan.className = "manifest-path";
+        pathSpan.textContent = entry.path;
+        const detailSpan = document.createElement("span");
+        detailSpan.className = "manifest-detail";
+        detailSpan.textContent = " " + describeManifest(entry);
+
+        li.appendChild(ruleSpan);
+        li.appendChild(pathSpan);
+        li.appendChild(detailSpan);
+        ul.appendChild(li);
+      }
+      manifestBox.innerHTML = "";
+      manifestBox.appendChild(ul);
+    }
+
+    // Diagnostics
+    diagList.innerHTML = "";
+    if (result.diagnostics.length === 0) {
+      diagList.innerHTML = `<li class="empty-state">No diagnostics.</li>`;
+    } else {
+      for (const diag of result.diagnostics) {
+        const li = document.createElement("li");
+        li.className = `diag diag-${diag.level}`;
+        const code = document.createElement("span");
+        code.className = "diag-code";
+        code.textContent = diag.code;
+        li.appendChild(code);
+        li.appendChild(document.createTextNode(diag.message));
+        diagList.appendChild(li);
+      }
+    }
+
+    resultsEl.classList.add("visible");
+  });
+</script>
+
+</body>
+</html>

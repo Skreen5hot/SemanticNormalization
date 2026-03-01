@@ -9,6 +9,9 @@ on:
 jobs:
   build-and-test:
     runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node-version: ['22']
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -16,7 +19,7 @@ jobs:
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: ${{ matrix.node-version }}
 
       - name: Install dependencies
         run: npm ci
@@ -25,33 +28,16 @@ jobs:
         run: npm run build
 
       - name: Run spec tests
-        run: npm test -- --write-json
+        run: npm test
 
       - name: Run kernel purity check
         run: npm run test:purity
 
       - name: Verify CLI
         run: |
-          node dist/kernel/index.js examples/input.jsonld > /dev/null
+          echo 'name,price' | node dist/adapters/cli.js > /dev/null
           echo "CLI verification: OK"
 
-      - name: Upload test results
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: spec-test-results
-          path: unit-test-results.json
-
-      - name: Add test summary
-        if: always()
-        run: |
-          if [ -f unit-test-results.json ]; then
-            echo "## Spec Test Results" >> $GITHUB_STEP_SUMMARY
-            echo "" >> $GITHUB_STEP_SUMMARY
-            TOTAL=$(jq '.summary.totalFiles' unit-test-results.json)
-            PASSED=$(jq '.summary.filesPassed' unit-test-results.json)
-            TESTS=$(jq '.summary.totalTests' unit-test-results.json)
-            TESTS_PASSED=$(jq '.summary.testsPassed' unit-test-results.json)
-            echo "- **Files**: $PASSED/$TOTAL passed" >> $GITHUB_STEP_SUMMARY
-            echo "- **Tests**: $TESTS_PASSED/$TESTS passed" >> $GITHUB_STEP_SUMMARY
-          fi
+      - name: Run benchmarks (informational)
+        continue-on-error: true
+        run: npm run benchmark

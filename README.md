@@ -1,121 +1,99 @@
-# JSON-LD Deterministic Service Template
+# @fnsr/snp
 
-A minimal template for building deterministic services that transform JSON-LD documents. The kernel is a pure function: JSON-LD in, JSON-LD out.
+Semantic Normalization Proxy — deterministic format cleaning for CSV and JSON data.
 
-## What This Is
+SNP strips formatting artifacts (currency symbols, thousands separators, percent signs, BOM characters, trailing empty columns, locale-specific dates) from raw data, producing a cleaned string in the same format as the input. Zero runtime dependencies.
 
-A starting point for services that need:
-
-- **Deterministic, reproducible transformations** — same input always produces same output
-- **JSON-LD as the canonical data format** — semantic interoperability built in
-- **Offline-first, edge-compatible execution** — no server required
-- **No infrastructure dependencies at the core** — the kernel is pure computation
-
-This template intentionally contains: **1 kernel, 3 spec tests, 0 runtime dependencies.**
-
-## What This Is Not
-
-- A framework (no runtime, no lifecycle management)
-- An API server (adapters handle that)
-- A database (adapters handle that)
-- An opinionated application scaffold
-
-## Quick Start
-
-**Prerequisites:** Node.js >= 22
+## Install
 
 ```bash
-npm install
-npm run build
-node dist/kernel/index.js examples/input.jsonld
+npm install @fnsr/snp
 ```
 
-This runs the kernel transform on the example input and prints canonicalized JSON-LD to stdout.
+## Usage
 
-### Event Normalization Example
+### ES Module (primary consumer path)
 
-See `examples/event-normalization/` for a real-world transform that normalizes Schema.org Event documents — title-casing, type inference, status mapping, and Uncertainty annotations for missing data.
+```typescript
+import { normalize } from "@fnsr/snp";
 
-## Conformance Checklist
+const result = normalize(csvString);
+// result.cleaned  — cleaned CSV string
+// result.manifest — array of transformations applied
+// result.format   — "csv" or "json"
+// result.diagnostics — structured messages (info/warning/error)
+```
 
-Three spec tests and a purity check verify architectural compliance:
+With locale-aware date normalization:
 
-| Test | What it verifies | Command |
-|------|-----------------|---------|
-| Determinism | Same input produces identical output across invocations | `npm test` |
-| No-Network | Kernel executes without any network API calls | `npm test` |
-| Snapshot | Example input produces expected output exactly | `npm test` |
-| Kernel Purity | No imports from outside `src/kernel/` in kernel code | `npm run test:purity` |
+```typescript
+const result = normalize(csvString, { locale: "en-US" });
+// "03/04/2026" → "2026-03-04"
+```
 
-Run everything:
+### ECVE integration
+
+```typescript
+import { normalize } from "@fnsr/snp";
+
+const snpResult = normalize(raw, snpConfig);
+const bibssResult = infer(snpResult.cleaned, bibssConfig);
+const sasResult = align(bibssResult.cism, rawHash, sasConfig, snpResult.manifest, fandawsScope);
+```
+
+### CLI
 
 ```bash
-npm test
-npm run test:purity
+# From file
+snp data.csv
+snp data.json --locale en-GB
+
+# From stdin
+cat data.csv | snp --locale de-DE --format csv
 ```
 
-## Project Structure
+Options:
+- `--locale <locale>` — Enable date normalization (`en-US`, `en-GB`, `de-DE`, `ja-JP`)
+- `--format csv|json` — Override format auto-detection
+- `--help` — Show usage
 
-```
-src/kernel/
-  canonicalize.ts    # Deterministic JSON serialization
-  transform.ts       # Pure transformation function (edit this)
-  index.ts           # CLI entry point
-src/composition/
-  concepts/          # Domain Concepts (Layer 1, optional)
-  synchronizations/  # Event-driven orchestration (Layer 1, optional)
-src/adapters/
-  integration/       # HTTP, file, queue adapters (Layer 2, optional)
-  persistence/       # Storage adapters (Layer 2, optional)
-  orchestration/     # Scheduling, retries, deployment (Layer 2, optional)
-tests/
-  determinism.test.ts
-  no-network.test.ts
-  snapshot.test.ts
-  run-tests.ts       # Test runner with JSON reporting
-scripts/
-  ensure-kernel-purity.ts  # Static import analysis
-examples/
-  input.jsonld              # Example input document
-  expected-output.jsonld    # Expected output (update when transform changes)
-  event-normalization/      # Real-world Schema.org Event example
-docs/
-  ARCHITECTURE.md           # Core design contract (6 principles)
-  COMPUTATION_MODEL.md      # Kernel specification
-  COMPOSITION_GUIDE.md      # Building on the kernel (optional)
-  ADAPTER_BOUNDARIES.md     # Integration rules
-  CONTRIBUTING.md           # How to contribute
-  TEMPLATE_INTENT.md        # Why this template is minimal
-  TESTING_GUIDE.md          # How to write domain-specific tests
-  COOKBOOK.md                # Practical recipes for common tasks
-project/
-  ROADMAP.md                # Your implementation roadmap (edit this)
-  SPEC.md                   # Your domain-specific technical spec (edit this)
-  DECISIONS.md              # Architecture decision log
-CLAUDE.md                   # AI agent governance (Barcode System directives)
-```
+Cleaned output goes to stdout. Diagnostics go to stderr.
 
-## How to Use This Template
+## API
 
-1. Clone or use as a GitHub template
-2. Define your roadmap in `project/ROADMAP.md` and your domain spec in `project/SPEC.md`
-3. Edit `src/kernel/transform.ts` — replace the identity transform with your domain logic
-4. Update `examples/expected-output.jsonld` to match your new output
-5. Run `npm test` to verify conformance
-6. Build adapters outside `src/kernel/` for persistence, networking, etc.
+### `normalize(input: string, config?: Partial<SnpConfig>): SnpResult`
 
-## Documentation
+#### `SnpConfig`
 
-- [Architecture Principles](docs/ARCHITECTURE.md) — the normative design contract
-- [Computation Model](docs/COMPUTATION_MODEL.md) — kernel specification and contracts
-- [Composition Guide](docs/COMPOSITION_GUIDE.md) — optional patterns for building on the kernel
-- [Adapter Boundaries](docs/ADAPTER_BOUNDARIES.md) — rules for infrastructure integration
-- [Contributing](docs/CONTRIBUTING.md) — how to contribute and the spec test checklist
-- [Template Intent](docs/TEMPLATE_INTENT.md) — why this template is intentionally minimal
-- [Testing Guide](docs/TESTING_GUIDE.md) — how to write domain-specific tests
-- [Cookbook](docs/COOKBOOK.md) — recipes for HTTP APIs, databases, context resolution, and more
-- [CLAUDE.md](CLAUDE.md) — AI agent governance directives (Barcode System)
-- [Project Space](project/) — your roadmap, technical spec, and decision log
+| Field | Type | Default | Description |
+|-------|------|---------|-------------|
+| `locale` | `"en-US" \| "en-GB" \| "de-DE" \| "ja-JP" \| null` | `null` | Locale for date normalization. `null` skips dates. |
+| `format` | `"csv" \| "json" \| null` | `null` | Override format detection. `null` auto-detects. |
+
+#### `SnpResult`
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `cleaned` | `string` | Cleaned data in the same format as input |
+| `manifest` | `ManifestEntry[]` | Log of every transformation applied |
+| `format` | `"csv" \| "json"` | Detected or configured format |
+| `diagnostics` | `Diagnostic[]` | Structured messages (`info`, `warning`, `error`) |
+
+## Cleaning Rules
+
+Rules execute in this order on every input:
+
+| Rule | Scope | What it does |
+|------|-------|-------------|
+| BOM Stripping | Document | Removes UTF-8 BOM (`\uFEFF`) |
+| Trailing Column Removal | Document, CSV only | Removes columns where 100% of data cells are empty |
+| Whitespace Hygiene | Per-value | Trims, collapses runs, removes control characters |
+| Empty-to-Null Coalescence | Per-value | `""` → `null` (preserves `"N/A"`, `"-"`, etc.) |
+| Currency/Formatting Stripping | Per-value | Strips `$€£¥₹₩₽₺₱฿`, thousands commas, trailing `%` |
+| BigInt String Protection | Per-value | Flags 16+ digit integers in manifest (no modification) |
+| Date Normalization | Per-value, conditional | Converts locale dates to ISO 8601 `YYYY-MM-DD` |
+
+See the [SNP v1.3 specification](project/snp-v1.3.md) for full rule documentation.
 
 ## License
 
