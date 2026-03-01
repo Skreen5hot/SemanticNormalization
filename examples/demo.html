@@ -222,10 +222,12 @@
 </div>
 
 <div class="section-label">Input</div>
-<textarea id="input" rows="8">name,price,date,notes,code,big_id,unused
+<textarea id="input" rows="10">name,price,date,notes,code,big_id,unused
 Alice,"$1,234.56",03/04/2026," hello world ",N/A,9007199254740993,
 Bob,"€2.500,00",04/03/2026,,00143,,
+,,,,,,
 Charlie,45%,2026/03/04,"  extra   spaces  ",J06.9,1234567890123456,
+,,,,,,
 </textarea>
 
 <div class="results" id="results">
@@ -261,6 +263,8 @@ Charlie,45%,2026/03/04,"  extra   spaces  ",J06.9,1234567890123456,
         return "Removed byte-order mark (BOM) from file start";
       case "column_removed":
         return `Removed empty column "${d.header}" (position ${d.position + 1})`;
+      case "rows_removed":
+        return `Removed ${d.count} empty row${d.count !== 1 ? "s" : ""}`;
       case "null_coalescence":
         return `Converted ${d.count} empty value${d.count !== 1 ? "s" : ""} to null`;
       case "currency_stripped":

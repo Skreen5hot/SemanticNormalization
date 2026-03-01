@@ -31,6 +31,7 @@ const csvInputs = [
   "single_column\nvalue1\nvalue2\n",
   "name,value,empty\nAlice,100,\nBob,200,\n",
   "\uFEFFname,value\nAlice,100\n",
+  "name,value\nAlice,100\n,\n,\nBob,200\n", // has empty rows
 ];
 
 const jsonInputs = [
@@ -74,24 +75,40 @@ test("normalize terminates for all JSON inputs", () => {
 });
 
 // =========================================================================
-// Invariant 2: Valid CSV in → valid CSV out with same number of data rows
+// Invariant 2: Non-empty data rows are preserved; row count difference
+// equals manifest rows_removed count
 // =========================================================================
 
-console.log("\n--- Invariant 2: CSV row count preserved ---");
+console.log("\n--- Invariant 2: Row count accounts for empty row removal ---");
 
-test("CSV output has same number of data rows as input", () => {
+test("Row count difference equals manifest rows_removed count", () => {
   for (const input of csvInputs) {
     const result = normalize(input);
     if (result.cleaned === "") continue; // parse error case
     // Count data rows (exclude header)
     const inputLines = input.replace(/\uFEFF/, "").trim().split(/\r?\n/);
     const outputLines = result.cleaned.trim().split(/\r?\n/);
-    // Both should have same number of lines (header + data rows)
-    // Note: this counts lines, not parsed rows — but for simple CSVs they're the same
-    const inputDataRows = inputLines.length - 1; // minus header
+    const inputDataRows = inputLines.length - 1;
     const outputDataRows = outputLines.length - 1;
-    strictEqual(outputDataRows, inputDataRows,
+    // Sum rows_removed from manifest
+    const removedCount = result.manifest
+      .filter(m => m.detail.type === "rows_removed")
+      .reduce((sum, m) => sum + (m.detail as { count: number }).count, 0);
+    strictEqual(outputDataRows + removedCount, inputDataRows,
       `Row count mismatch for input: ${input.substring(0, 40)}...`);
+  }
+});
+
+test("Every output row contains at least one non-empty cell", () => {
+  for (const input of csvInputs) {
+    const result = normalize(input);
+    if (result.cleaned === "") continue;
+    const lines = result.cleaned.trim().split(/\r?\n/);
+    for (let i = 1; i < lines.length; i++) { // skip header
+      const cells = lines[i].split(",");
+      const hasContent = cells.some(c => c.trim() !== "");
+      ok(hasContent, `Output row ${i} is empty in: ${input.substring(0, 40)}...`);
+    }
   }
 });
 

@@ -64,6 +64,7 @@ export interface ManifestEntry {
 export type ManifestDetail =
   | { type: "bom_stripped" }
   | { type: "column_removed"; header: string; position: number }
+  | { type: "rows_removed"; count: number; positions: number[]; truncated?: boolean }
   | { type: "null_coalescence"; count: number }
   | { type: "currency_stripped"; originalValue: string; cleanedValue: string; artifacts: string[] }
   | { type: "bigint_flagged"; valueLength: number }
@@ -168,6 +169,9 @@ function normalizeCSV(data: string, ctx: PipelineContext): SnpResult {
 
   // --- §4.2 Trailing Column Removal (document-level, CSV only) ---
   rows = ruleTrailingColumnRemoval(rows, headers, ctx);
+
+  // --- §4.2.1 Empty Row Removal (document-level, CSV only) ---
+  rows = ruleEmptyRowRemoval(rows, ctx);
 
   // Updated headers after column removal
   const currentHeaders = rows[0] ?? [];
@@ -454,6 +458,72 @@ function ruleTrailingColumnRemoval(
     }
     result[r] = newRow;
   }
+  return result;
+}
+
+// ---------------------------------------------------------------------------
+// §4.2.1 Empty Row Removal — document-level, CSV only
+// ---------------------------------------------------------------------------
+
+/** §4.2.1 Empty Row Removal — removes data rows where every cell is empty/whitespace-only. */
+function ruleEmptyRowRemoval(
+  rows: string[][],
+  ctx: PipelineContext,
+): string[][] {
+  if (rows.length <= 1) return rows; // header only or empty
+
+  const positions: number[] = [];
+  for (let r = 1; r < rows.length; r++) {
+    const row = rows[r];
+    let empty = true;
+    for (let c = 0; c < row.length; c++) {
+      if (row[c].trim() !== "") {
+        empty = false;
+        break;
+      }
+    }
+    if (empty) {
+      positions.push(r - 1); // 0-indexed relative to data rows
+    }
+  }
+
+  if (positions.length === 0) return rows;
+
+  const count = positions.length;
+  const truncated = count > 100;
+  const cappedPositions = truncated ? positions.slice(0, 100) : positions;
+
+  ctx.manifest.push({
+    rule: "empty-row-removal",
+    path: "*",
+    detail: {
+      type: "rows_removed",
+      count,
+      positions: cappedPositions,
+      ...(truncated ? { truncated: true } : {}),
+    },
+  });
+
+  ctx.diagnostics.push({
+    level: "info",
+    code: "SNP-009",
+    message: `Removed ${count} empty row${count !== 1 ? "s" : ""}`,
+    context: { count, positions: cappedPositions },
+  });
+
+  // Build set of array indices to remove (1-based since header is index 0)
+  const removeSet = new Set<number>();
+  for (const pos of positions) {
+    removeSet.add(pos + 1); // convert data-row position back to array index
+  }
+
+  const result: string[][] = [rows[0]]; // always keep header
+  for (let r = 1; r < rows.length; r++) {
+    if (!removeSet.has(r)) {
+      result.push(rows[r]);
+    }
+  }
+
   return result;
 }
 

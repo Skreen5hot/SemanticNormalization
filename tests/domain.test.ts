@@ -104,6 +104,126 @@ test("Trailing column removal skipped for JSON", () => {
 });
 
 // =========================================================================
+// §4.2.1 Empty Row Removal (CSV Only)
+// =========================================================================
+
+console.log("\n--- Empty Row Removal (§4.2.1) ---");
+
+test("No empty rows — no change, no diagnostic", () => {
+  const input = "name,value\nAlice,100\nBob,200\n";
+  const result = normalize(input);
+  strictEqual(findManifest(result, "empty-row-removal").length, 0);
+  strictEqual(findDiag(result, "SNP-009"), undefined);
+});
+
+test("Trailing blank rows removed with SNP-009", () => {
+  const input = "name,value\nAlice,100\nBob,200\n,\n,\n";
+  const result = normalize(input);
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  strictEqual(lines.length, 3); // header + 2 data rows
+  strictEqual(lines[1], "Alice,100");
+  strictEqual(lines[2], "Bob,200");
+  const diag = findDiag(result, "SNP-009");
+  ok(diag, "SNP-009 diagnostic expected");
+  strictEqual(diag!.context!.count, 2);
+  const manifest = findManifest(result, "empty-row-removal");
+  strictEqual(manifest.length, 1);
+  strictEqual(manifest[0].detail.type, "rows_removed");
+  if (manifest[0].detail.type === "rows_removed") {
+    strictEqual(manifest[0].detail.count, 2);
+  }
+});
+
+test("Middle blank row removed", () => {
+  const input = "name,value\nAlice,100\n,\nBob,200\n";
+  const result = normalize(input);
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  strictEqual(lines.length, 3);
+  strictEqual(lines[1], "Alice,100");
+  strictEqual(lines[2], "Bob,200");
+  const diag = findDiag(result, "SNP-009");
+  ok(diag, "SNP-009 diagnostic expected");
+  const detail = findManifest(result, "empty-row-removal")[0].detail;
+  if (detail.type === "rows_removed") {
+    deepStrictEqual(detail.positions, [1]);
+  }
+});
+
+test("All data rows empty — header preserved, SNP-009 (count: 3)", () => {
+  // Use a dataset where some rows have real data to prevent §4.2 from stripping
+  // columns, then have a middle block of all-empty rows.
+  // Here: 1 data row + 3 empty rows. §4.2 won't remove columns because row 1 has values.
+  const input = "name,value\nAlice,100\n,\n,\n,\n";
+  const result = normalize(input);
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  strictEqual(lines.length, 2); // header + Alice only
+  strictEqual(lines[0], "name,value");
+  strictEqual(lines[1], "Alice,100");
+  const manifest = findManifest(result, "empty-row-removal");
+  strictEqual(manifest.length, 1);
+  if (manifest[0].detail.type === "rows_removed") {
+    strictEqual(manifest[0].detail.count, 3);
+  }
+});
+
+test("Row with single '0' cell preserved", () => {
+  const input = "name,value\n0,\nAlice,100\n";
+  const result = normalize(input);
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  strictEqual(lines.length, 3); // header + 2 data rows (0 is data)
+  strictEqual(findManifest(result, "empty-row-removal").length, 0);
+});
+
+test("Row with single whitespace-only cell removed", () => {
+  const input = "name,value\n ,\nAlice,100\n";
+  const result = normalize(input);
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  strictEqual(lines.length, 2); // header + Alice only
+  strictEqual(lines[1], "Alice,100");
+  ok(findDiag(result, "SNP-009"), "SNP-009 diagnostic expected");
+});
+
+test("Row with 'N/A' preserved", () => {
+  const input = "name,value\nN/A,\nAlice,100\n";
+  const result = normalize(input);
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  strictEqual(lines.length, 3); // N/A is data
+  strictEqual(findManifest(result, "empty-row-removal").length, 0);
+});
+
+test("200 trailing blank rows — positions capped at 100, truncated", () => {
+  let input = "name,value\nAlice,100\n";
+  for (let i = 0; i < 200; i++) input += ",\n";
+  const result = normalize(input);
+  const manifest = findManifest(result, "empty-row-removal");
+  strictEqual(manifest.length, 1);
+  if (manifest[0].detail.type === "rows_removed") {
+    strictEqual(manifest[0].detail.count, 200);
+    strictEqual(manifest[0].detail.positions.length, 100);
+    strictEqual(manifest[0].detail.truncated, true);
+  }
+});
+
+test("Empty row removal skipped for JSON", () => {
+  const input = '{"rows":[{"name":"Alice"},{}]}';
+  const result = normalize(input);
+  strictEqual(findManifest(result, "empty-row-removal").length, 0);
+});
+
+test("§4.2.1 runs after §4.2 — empty rows checked against remaining columns", () => {
+  // After §4.2 removes trailing empty column, remaining columns are checked.
+  // Row 2 has data in both remaining columns → preserved.
+  const input = "name,value,extra\nAlice,100,\n,200,\nBob,300,\n";
+  const result = normalize(input);
+  // extra column removed (100% empty in data rows)
+  const lines = result.cleaned.trim().split(/\r?\n/);
+  ok(!lines[0].includes("extra"), "Trailing column removed by §4.2");
+  // Row 2 (,200) has value in 'value' column → preserved
+  strictEqual(lines.length, 4); // header + 3 data rows
+  strictEqual(findManifest(result, "empty-row-removal").length, 0);
+});
+
+// =========================================================================
 // §4.3 Whitespace Hygiene
 // =========================================================================
 

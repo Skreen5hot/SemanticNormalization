@@ -84,6 +84,7 @@ interface ManifestEntry {
 type ManifestDetail =
   | { type: "bom_stripped" }
   | { type: "column_removed"; header: string; position: number }
+  | { type: "rows_removed"; count: number; positions: number[]; truncated?: boolean }
   | { type: "null_coalescence"; count: number }
   | { type: "currency_stripped"; originalValue: string; cleanedValue: string; artifacts: string[] }
   | { type: "bigint_flagged"; valueLength: number }
@@ -111,6 +112,7 @@ interface Diagnostic {
 | `SNP-006` | info | Date normalization applied |
 | `SNP-007` | error | CSV parse failure |
 | `SNP-008` | error | JSON parse failure |
+| `SNP-009` | info | Empty rows removed |
 
 ## Cleaning Rules (execution order)
 
@@ -118,6 +120,7 @@ interface Diagnostic {
 |---|------|-------|-------------|
 | 4.1 | BOM Stripping | Document-level | Yes |
 | 4.2 | Trailing Column Removal | Document-level, CSV only | Yes |
+| 4.2.1 | Empty Row Removal | Document-level, CSV only | Yes |
 | 4.3 | Whitespace Hygiene | Per-value | Yes |
 | 4.4 | Empty-to-Null Coalescence | Per-value | Yes |
 | 4.5 | Currency/Formatting Stripping | Per-value | Yes |
